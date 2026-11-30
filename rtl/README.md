@@ -15,12 +15,17 @@ architecture and [the testbench guide](../tb/README.md) for simulation setup.
   - [Average Pooling Layer](#average-pooling-layer)
   - [Fully Connected Layer](#fully-connected-layer)
   - [ReLU Layer](#relu-layer)
+- [Memory Configuration](#memory-configuration)
+  - [Channel unrolling](#channel-unrolling)
+  - [Packed Memory](#packed-memory)
+    - [Feature-map buffers](#feature-map-buffers)
+    - [Weight and bias memories](#weight-and-bias-memories)
 
 ## Motivation
 
 ### Drawing Inspiration from Microprocessor Design
 
-The idea starts with understanding what we are going to do in each layer. Essentially, we are doing nothing more than reading data from memory, processing it, and then writing the results back to memory. If you think about it, this is very similar to the microprocessor design we've seen in CG3207, where we read instructions from the Instruction ROM (IROM) and then execute them.
+The idea starts with understanding what we are going to do in each layer. Essentially, we are doing nothing more than reading data from memory, processing it, and then writing the results back to memory. If you think about it, this is very similar to the microprocessor design we've seen in [CG3207](https://nus-cg3207.github.io/), where we read instructions from the Instruction ROM (IROM) and then execute them.
 
 In a microprocessor, the system starts from an initial Program Counter (PC) address, which points to an instruction stored at that address in the IROM. During execution, the PC value is controlled by the program being executed. Another point worth noting is that instructions are generally stored sequentially in the IROM. Thus, the program flow can be controlled relatively easily through the instructions themselves.
 
@@ -143,3 +148,94 @@ The convolution layer is implemented using a pipelined multiply-accumulate (MAC)
 > In our actual accelerator, ReLU is combined with convolution to reduce
 > intermediate memory usage. ReLU is applied before writing the convolution
 > results to memory, avoiding a separate intermediate buffer between the two operations.
+
+# Memory Configuration
+
+VNN stores model parameters and intermediate feature maps on chip using distributed RAM (LUTRAM), block RAM (BRAM), and UltraRAM (URAM). Activations, weights, and biases use 16-bit Q6.10 values; the final output is a 16-bit integer class index. The tables below describe the logical memory organization. Vivado implementation reports provide the physical BRAM and URAM usage.
+
+## Channel unrolling
+
+Input-channel unrolling processes $U_{C_{in}}$ input channels in parallel. Output-channel unrolling provides $U_{C_{out}}$ output lanes, each with its own weights and bias. All output lanes share the same input activations. Channel folding reuses these hardware lanes for successive groups of channels.
+
+$N$ and $M$ denote the total input and output channel counts. During active computation, each layer reads $U_{C_{in}}$ activations and $U_{C_{in}}U_{C_{out}}$ weights per cycle. The nine positions of each 3 × 3 kernel are processed over successive cycles.
+
+| Layer | Channels $N \to M$ | Input unrolling $U_{C_{in}}$ | Output unrolling $U_{C_{out}}$ | Input folds $N/U_{C_{in}}$ | Output folds $M/U_{C_{out}}$ |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Conv1 | 3 $\rightarrow$ 32 | 3 | 4 | 1 | 8 |
+| Conv2 | 32 $\rightarrow$ 32 | 32 | 4 | 1 | 8 |
+| Conv3 | 32 $\rightarrow$ 64 | 32 | 2 | 1 | 32 |
+| Conv4 | 64 $\rightarrow$ 64 | 64 | 2 | 1 | 32 |
+| Conv5 | 64 $\rightarrow$ 128 | 64 | 1 | 1 | 128 |
+| Conv6 | 128 $\rightarrow$ 128 | 64 | 2 | 2 | 64 |
+
+## Packed Memory
+
+A convolutional layer with $N$ input channels and $M$ output channels has $NM$ kernels. Each kernel contains $K_hK_w$ weights, so the layer stores $NMK_hK_w$ weights in total.
+
+To process these kernels in parallel, VNN uses channel unrolling, an application of "performance via parallelism," one of the eight great ideas in computer architecture. The unrolled engine requires $U_{C_{in}}U_{C_{out}}$ weights per active cycle. A direct implementation uses one narrow weight-memory bank to supply each weight needed per cycle, requiring $U_{C_{in}}U_{C_{out}}$ banks. Mapping each bank to a separate BRAM or URAM primitive can leave much of the available memory capacity unused.
+
+> [!NOTE]
+> The Kria KV260 has 144 BRAM36 equivalents and 64 URAM blocks. These resources must hold both model parameters and intermediate feature maps.
+
+Packed memory reduces the bank count by combining several weights into a wider logical word. Each packed bank supplies multiple weights per cycle, preserving the bandwidth needed by the unrolled engine while using fewer banks.
+
+> [!TIP]
+> In VNN, each packed BRAM bank uses two 32-bit read ports to return four 16-bit weights per cycle. Each packed URAM bank uses two 72-bit read ports to return eight weights.
+
+The following examples show how packing changes the bank count and logical depth. Here, $P$ is the number of weights returned by each packed bank per cycle. Each bank stores a different set of weights, and all banks receive a common logical read address.
+
+1. **Conv2: four weights per BRAM bank.** Conv2 has input and output feature maps of $32\times32\times32$, with $U_{C_{in}}=32$ and $U_{C_{out}}=4$. It therefore needs $32\times4=128$ weights per active cycle. A separate-bank implementation would require 128 narrow banks. Packing four weights per logical word reduces this to
+
+   $$R=\frac{32\times4}{4}=32\text{ packed banks}.$$
+
+   The layer contains $32\times32\times9=9{,}216$ weights. Distributed across 32 banks with four weights at each logical address, these require
+
+   $$D_{mem}=\frac{32\times32\times9}{32\times4}=72\text{ logical addresses per bank}.$$
+
+2. **Conv6: eight weights per URAM bank.** Conv6 has input and output feature maps of $128\times8\times8$, with $U_{C_{in}}=64$ and $U_{C_{out}}=2$. It also needs $64\times2=128$ weights per active cycle. With eight weights per packed word, the bank count is
+
+   $$R=\frac{64\times2}{8}=16\text{ packed banks}.$$
+
+   The layer contains $128\times128\times9=147{,}456$ weights, so each bank needs
+
+   $$D_{mem}=\frac{128\times128\times9}{16\times8}=1{,}152\text{ logical addresses}.$$
+
+> [!IMPORTANT]
+> When logical banks are mapped separately to BRAM or URAM, each bank requires one or more physical primitives. Under this mapping, the logical bank count is less than or equal to the physical primitive count.
+
+The tables below show how VNN stores feature maps, weights, and biases, and which memories use packing.
+
+### Feature-map buffers
+
+Adjacent stages exchange feature maps through two buffers, ping and pong. One layer writes its results while the next layer reads the previous image's data. The stages exchange buffer roles when each feature map is ready and the preceding one has been consumed. All six convolutional layers apply ReLU before storing their results.
+
+The table lists storage for one image's feature map. Each boundary reserves twice this capacity for ping-pong buffering. Dimensions use channel-height-width order (C × H × W), and packed word widths count useful data bits.
+
+| Producer $\rightarrow$ Consumer | Feature-map dimensions | Memory type | Storage per image |
+| --- | --- | --- | --- |
+| AXI-Stream receiver $\rightarrow$ Conv1 | 3 × 32 × 32 | BRAM | Three channel banks, each 1,024 × 16 bits |
+| Conv1 $\rightarrow$ Conv2 | 32 × 32 × 32 | URAM | Four packed banks, each 1,024 × 128 bits; eight channels per word |
+| Conv2 $\rightarrow$ MaxPool1 | 32 × 32 × 32 | URAM | One linear 32,768 × 16-bit store |
+| MaxPool1 $\rightarrow$ Conv3 | 32 × 16 × 16 | URAM | Four packed banks, each 256 × 128 bits; eight channels per word |
+| Conv3 $\rightarrow$ Conv4 | 64 × 16 × 16 | BRAM | 64 channel banks, each 256 × 16 bits |
+| Conv4 $\rightarrow$ MaxPool2 | 64 × 16 × 16 | BRAM | One linear 16,384 × 16-bit store |
+| MaxPool2 $\rightarrow$ Conv5 | 64 × 8 × 8 | LUTRAM | 64 banks of 64 × 16 bits, supplying 64 input lanes |
+| Conv5 $\rightarrow$ Conv6 | 128 × 8 × 8 | LUTRAM | 64 banks of 128 × 16 bits, supplying 64 input lanes across two input-channel folds |
+| Conv6 $\rightarrow$ Global AvgPool | 128 × 8 × 8 | BRAM | One linear 8,192 × 16-bit store |
+| Global AvgPool $\rightarrow$ FC | 128 values | LUTRAM | One 128 × 16-bit vector store |
+| FC/argmax $\rightarrow$ AXI-Stream transmitter | One class index | LUTRAM | One 2 × 16-bit store; one entry used |
+
+### Weight and bias memories
+
+Each convolutional layer and the FC layer have separate memories for weights and biases. The controller loads all 288,298 parameter words (576,596 bytes) before inference and reuses them across input images until reset. These memories do not use ping-pong buffering. Parameters arrive in the order Conv1-Conv6 weights, FC weights, Conv1-Conv6 biases, then FC biases.
+
+The table lists the convolutional weight and bias memories. Here, $P$ is the number of weights in each packed word, and $R$ is the number of packed banks. The used depth is the number of logical addresses needed to store the weights; the allocated depth is the power-of-two capacity reserved for each bank. Each address holds $P$ 16-bit weights. Bias storage is listed as the number of banks and the capacity of each bank.
+
+| Layer | Weight memory | Weights per word $P$ | Packed weight banks $R$ | Addresses per bank, used / allocated | Bias memory (all LUTRAM) |
+| --- | --- | ---: | ---: | ---: | --- |
+| Conv1 | LUTRAM | 4 | 3 | 72 / 128 | 4 banks of 8 × 16 bits |
+| Conv2 | BRAM | 4 | 32 | 72 / 128 | 4 banks of 8 × 16 bits |
+| Conv3 | BRAM | 4 | 16 | 288 / 512 | 2 banks of 32 × 16 bits |
+| Conv4 | BRAM | 4 | 32 | 288 / 512 | 2 banks of 32 × 16 bits |
+| Conv5 | URAM | 8 | 8 | 1,152 / 2,048 | 1 bank of 128 × 16 bits |
+| Conv6 | URAM | 8 | 16 | 1,152 / 2,048 | 2 banks of 64 × 16 bits |
