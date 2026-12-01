@@ -1,12 +1,28 @@
+/*
+----------------------------------------------------------------------------------
+-- Company:        National University of Singapore
+-- Engineer:       Zhu Wenbo
+--
+-- Module Name:    ping_pong_buffer
+-- Project Name:   VNN (Verilog Neural Network)
+-- Target Devices: AMD Kria KV260 Vision AI Starter Kit
+-- Description:    Single-channel dual-bank ping-pong buffer supporting BRAM,
+--                 URAM, and LUTRAM storage primitives with producer/consumer
+--                 ready/frame-done handshaking.
+--
+-- License:        MIT License
+----------------------------------------------------------------------------------
+*/
+
 `timescale 1ns / 1ps
 
 module ping_pong_buffer #(
         parameter DATA_WIDTH = 16,
         parameter DEPTH_BITS = 10,
         parameter MEM_TYPE   = "BRAM" // Accepts "BRAM", "URAM", or "LUTRAM"
-    )(
-        input wire clk,
-        input wire rst,
+    ) (
+        input  wire                  clk,
+        input  wire                  rst,
 
         // Producer Interface
         input  wire                  producer_write_en,
@@ -23,14 +39,33 @@ module ping_pong_buffer #(
         output wire                  consumer_ready
     );
 
-    // Internal State Flags
-    reg bank0_full, bank1_full;
-    reg write_bank_sel, read_bank_sel;
+    // ===========================================================================
+    // INTERNAL SIGNAL DECLARATIONS
+    // ===========================================================================
 
-    // Handshake Control Logic
+    // ---------------------------------------------------------------------------
+    // Buffer Bank Handshake & Write Qualification Signals
+    // ---------------------------------------------------------------------------
+    reg                   bank0_full;     // Bank 0 holds unread frame
+    reg                   bank1_full;     // Bank 1 holds unread frame
+    reg                   write_bank_sel; // Active producer write bank (0 or 1)
+    reg                   read_bank_sel;  // Active consumer read bank (0 or 1)
+    wire                  we_0;           // Qualified write enable for bank 0
+    wire                  we_1;           // Qualified write enable for bank 1
+    wire [DATA_WIDTH-1:0] read_data_0_w;  // Read data output from bank 0
+    wire [DATA_WIDTH-1:0] read_data_1_w;  // Read data output from bank 1
+
+    // ===========================================================================
+    // DATAPATH & CONTROL LOGIC
+    // ===========================================================================
+
+    /*-- Handshake Ready & Bank Write Qualification --*/
     assign producer_ready = (write_bank_sel == 1'b0) ? ~bank0_full : ~bank1_full;
     assign consumer_ready = (read_bank_sel  == 1'b0) ? bank0_full  : bank1_full;
+    assign we_0           = producer_write_en && producer_ready && (write_bank_sel == 1'b0);
+    assign we_1           = producer_write_en && producer_ready && (write_bank_sel == 1'b1);
 
+    /*-- Ping-Pong Bank State & Selector Control --*/
     always @(posedge clk) begin
         if (rst) begin
             bank0_full     <= 1'b0;
@@ -56,38 +91,43 @@ module ping_pong_buffer #(
         end
     end
 
-    // Memory Instantiations
-    wire we_0 = producer_write_en && producer_ready && (write_bank_sel == 1'b0);
-    wire we_1 = producer_write_en && producer_ready && (write_bank_sel == 1'b1);
+    /*-- Consumer Output Multiplexer --*/
+    always @(*) begin
+        if (read_bank_sel == 1'b0)
+            consumer_read_data = read_data_0_w;
+        else
+            consumer_read_data = read_data_1_w;
+    end
 
-    wire [DATA_WIDTH-1:0] read_data_0_w;
-    wire [DATA_WIDTH-1:0] read_data_1_w;
-
+    // ===========================================================================
+    // MODULE INSTANTIATIONS
+    // ===========================================================================
     generate
         if (MEM_TYPE == "URAM") begin : gen_uram
             memory_URAM #(
                             .width      (DATA_WIDTH),
                             .depth_bits (DEPTH_BITS)
                         ) bank0 (
-                            .clk            (clk),
-                            .write_en       (we_0),
-                            .write_address  (producer_write_addr),
-                            .write_data_in  (producer_write_data),
-                            .read_en        (consumer_read_en),
-                            .read_address   (consumer_read_addr),
-                            .read_data_out  (read_data_0_w)
+                            .clk           (clk),
+                            .write_en      (we_0),
+                            .write_address (producer_write_addr),
+                            .write_data_in (producer_write_data),
+                            .read_en       (consumer_read_en),
+                            .read_address  (consumer_read_addr),
+                            .read_data_out (read_data_0_w)
                         );
+
             memory_URAM #(
                             .width      (DATA_WIDTH),
                             .depth_bits (DEPTH_BITS)
                         ) bank1 (
-                            .clk            (clk),
-                            .write_en       (we_1),
-                            .write_address  (producer_write_addr),
-                            .write_data_in  (producer_write_data),
-                            .read_en        (consumer_read_en),
-                            .read_address   (consumer_read_addr),
-                            .read_data_out  (read_data_1_w)
+                            .clk           (clk),
+                            .write_en      (we_1),
+                            .write_address (producer_write_addr),
+                            .write_data_in (producer_write_data),
+                            .read_en       (consumer_read_en),
+                            .read_address  (consumer_read_addr),
+                            .read_data_out (read_data_1_w)
                         );
         end
         else if (MEM_TYPE == "LUTRAM") begin : gen_lutram
@@ -95,25 +135,26 @@ module ping_pong_buffer #(
                               .width      (DATA_WIDTH),
                               .depth_bits (DEPTH_BITS)
                           ) bank0 (
-                              .clk            (clk),
-                              .write_en       (we_0),
-                              .write_address  (producer_write_addr),
-                              .write_data_in  (producer_write_data),
-                              .read_en        (consumer_read_en),
-                              .read_address   (consumer_read_addr),
-                              .read_data_out  (read_data_0_w)
+                              .clk           (clk),
+                              .write_en      (we_0),
+                              .write_address (producer_write_addr),
+                              .write_data_in (producer_write_data),
+                              .read_en       (consumer_read_en),
+                              .read_address  (consumer_read_addr),
+                              .read_data_out (read_data_0_w)
                           );
+
             memory_lutram #(
                               .width      (DATA_WIDTH),
                               .depth_bits (DEPTH_BITS)
                           ) bank1 (
-                              .clk            (clk),
-                              .write_en       (we_1),
-                              .write_address  (producer_write_addr),
-                              .write_data_in  (producer_write_data),
-                              .read_en        (consumer_read_en),
-                              .read_address   (consumer_read_addr),
-                              .read_data_out  (read_data_1_w)
+                              .clk           (clk),
+                              .write_en      (we_1),
+                              .write_address (producer_write_addr),
+                              .write_data_in (producer_write_data),
+                              .read_en       (consumer_read_en),
+                              .read_address  (consumer_read_addr),
+                              .read_data_out (read_data_1_w)
                           );
         end
         else begin : gen_bram
@@ -121,35 +162,28 @@ module ping_pong_buffer #(
                            .width      (DATA_WIDTH),
                            .depth_bits (DEPTH_BITS)
                        ) bank0 (
-                           .clk            (clk),
-                           .write_en       (we_0),
-                           .write_address  (producer_write_addr),
-                           .write_data_in  (producer_write_data),
-                           .read_en        (consumer_read_en),
-                           .read_address   (consumer_read_addr),
-                           .read_data_out  (read_data_0_w)
+                           .clk           (clk),
+                           .write_en      (we_0),
+                           .write_address (producer_write_addr),
+                           .write_data_in (producer_write_data),
+                           .read_en       (consumer_read_en),
+                           .read_address  (consumer_read_addr),
+                           .read_data_out (read_data_0_w)
                        );
+
             memory_RAM #(
                            .width      (DATA_WIDTH),
                            .depth_bits (DEPTH_BITS)
                        ) bank1 (
-                           .clk            (clk),
-                           .write_en       (we_1),
-                           .write_address  (producer_write_addr),
-                           .write_data_in  (producer_write_data),
-                           .read_en        (consumer_read_en),
-                           .read_address   (consumer_read_addr),
-                           .read_data_out  (read_data_1_w)
+                           .clk           (clk),
+                           .write_en      (we_1),
+                           .write_address (producer_write_addr),
+                           .write_data_in (producer_write_data),
+                           .read_en       (consumer_read_en),
+                           .read_address  (consumer_read_addr),
+                           .read_data_out (read_data_1_w)
                        );
         end
     endgenerate
-
-    // Output Mux
-    always @(*) begin
-        if (read_bank_sel == 1'b0)
-            consumer_read_data = read_data_0_w;
-        else
-            consumer_read_data = read_data_1_w;
-    end
 
 endmodule
