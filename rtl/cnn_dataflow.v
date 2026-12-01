@@ -485,9 +485,6 @@ module cnn_dataflow #(
     // DATAPATH & CONTROL LOGIC
     // ===========================================================================
 
-    // ---------------------------------------------------------------------------
-    // Top-Level Stream Handshake & Parameter Address Generation
-    // ---------------------------------------------------------------------------
     /*-- AXI-Stream Slave Handshake & Receiver Gating --*/
     assign S_AXIS_TREADY = (state == LOAD_WEIGHTS) ? 1'b1 :
                            (state == RUN_DATAFLOW) ? rx_tready :
@@ -500,16 +497,13 @@ module cnn_dataflow #(
     assign shared_w3_addr = W3_base_addr + W3_chunk_cnt;
     assign shared_w4_addr = W4_base_addr + W4_chunk_cnt;
     assign shared_w5_addr = W5_base_addr + W5_chunk_cnt;
-    assign W6_ram_sel     = {W6_lane, W6_ic[5:0]};
+    assign W6_ram_sel = {W6_lane, W6_ic[5:0]};
     assign shared_w6_addr = W6_base_addr + (W6_ic[6] ? 11'd9 : 11'd0) + W6_chunk_cnt;
 
-    // ---------------------------------------------------------------------------
-    // Top-Level FSM & Parameter Loader Control
-    // ---------------------------------------------------------------------------
     /*-- Top-Level FSM State & Weight-Loaded Status Register --*/
     always @(posedge ACLK) begin
         if (!ARESETN) begin
-            state          <= IDLE;
+            state <= IDLE;
             weights_loaded <= 0;
         end
         else begin
@@ -524,23 +518,23 @@ module cnn_dataflow #(
         if (!ARESETN) begin
             read_counter <= 0;
             W1_chunk_cnt <= 0;
-            W1_ram_sel   <= 0;
+            W1_ram_sel <= 0;
             W1_base_addr <= 0;
             W2_chunk_cnt <= 0;
-            W2_ram_sel   <= 0;
+            W2_ram_sel <= 0;
             W2_base_addr <= 0;
             W3_chunk_cnt <= 0;
-            W3_ram_sel   <= 0;
+            W3_ram_sel <= 0;
             W3_base_addr <= 0;
             W4_chunk_cnt <= 0;
-            W4_ram_sel   <= 0;
+            W4_ram_sel <= 0;
             W4_base_addr <= 0;
             W5_chunk_cnt <= 0;
-            W5_ram_sel   <= 0;
+            W5_ram_sel <= 0;
             W5_base_addr <= 0;
             W6_chunk_cnt <= 0;
-            W6_ic        <= 0;
-            W6_lane      <= 0;
+            W6_ic <= 0;
+            W6_lane <= 0;
             W6_base_addr <= 0;
         end
         else if (state == LOAD_WEIGHTS && S_AXIS_TVALID) begin
@@ -549,7 +543,7 @@ module cnn_dataflow #(
                 if (W1_chunk_cnt == 8) begin
                     W1_chunk_cnt <= 0;
                     if (W1_ram_sel == 11) begin
-                        W1_ram_sel   <= 0;
+                        W1_ram_sel <= 0;
                         W1_base_addr <= W1_base_addr + 9;
                     end
                     else
@@ -562,7 +556,7 @@ module cnn_dataflow #(
                 if (W2_chunk_cnt == 8) begin
                     W2_chunk_cnt <= 0;
                     if (W2_ram_sel == 127) begin
-                        W2_ram_sel   <= 0;
+                        W2_ram_sel <= 0;
                         W2_base_addr <= W2_base_addr + 9;
                     end
                     else
@@ -575,7 +569,7 @@ module cnn_dataflow #(
                 if (W3_chunk_cnt == 8) begin
                     W3_chunk_cnt <= 0;
                     if (W3_ram_sel == 63) begin
-                        W3_ram_sel   <= 0;
+                        W3_ram_sel <= 0;
                         W3_base_addr <= W3_base_addr + 9;
                     end
                     else
@@ -588,7 +582,7 @@ module cnn_dataflow #(
                 if (W4_chunk_cnt == 8) begin
                     W4_chunk_cnt <= 0;
                     if (W4_ram_sel == 127) begin
-                        W4_ram_sel   <= 0;
+                        W4_ram_sel <= 0;
                         W4_base_addr <= W4_base_addr + 9;
                     end
                     else
@@ -601,7 +595,7 @@ module cnn_dataflow #(
                 if (W5_chunk_cnt == 8) begin
                     W5_chunk_cnt <= 0;
                     if (W5_ram_sel == 63) begin
-                        W5_ram_sel   <= 0;
+                        W5_ram_sel <= 0;
                         W5_base_addr <= W5_base_addr + 9;
                     end
                     else
@@ -616,7 +610,7 @@ module cnn_dataflow #(
                     if (W6_ic == 127) begin
                         W6_ic <= 0;
                         if (W6_lane == 1) begin
-                            W6_lane      <= 0;
+                            W6_lane <= 0;
                             W6_base_addr <= W6_base_addr + 18;
                         end
                         else
@@ -630,23 +624,23 @@ module cnn_dataflow #(
             end
             if (read_counter == TOTAL_WEIGHTS - 1) begin
                 W1_chunk_cnt <= 0;
-                W1_ram_sel   <= 0;
+                W1_ram_sel <= 0;
                 W1_base_addr <= 0;
                 W2_chunk_cnt <= 0;
-                W2_ram_sel   <= 0;
+                W2_ram_sel <= 0;
                 W2_base_addr <= 0;
                 W3_chunk_cnt <= 0;
-                W3_ram_sel   <= 0;
+                W3_ram_sel <= 0;
                 W3_base_addr <= 0;
                 W4_chunk_cnt <= 0;
-                W4_ram_sel   <= 0;
+                W4_ram_sel <= 0;
                 W4_base_addr <= 0;
                 W5_chunk_cnt <= 0;
-                W5_ram_sel   <= 0;
+                W5_ram_sel <= 0;
                 W5_base_addr <= 0;
                 W6_chunk_cnt <= 0;
-                W6_ic        <= 0;
-                W6_lane      <= 0;
+                W6_ic <= 0;
+                W6_lane <= 0;
                 W6_base_addr <= 0;
             end
         end
@@ -654,34 +648,34 @@ module cnn_dataflow #(
 
     /*-- Top-Level FSM Next-State & Parameter Write-Decode Logic --*/
     always @(*) begin
-        n_state       = state;
-        W1_write_en   = 0;
+        n_state = state;
+        W1_write_en = 0;
         W1_write_addr = 0;
-        B1_write_en   = 0;
+        B1_write_en = 0;
         B1_write_addr = 0;
-        W2_write_en   = 0;
+        W2_write_en = 0;
         W2_write_addr = 0;
-        B2_write_en   = 0;
+        B2_write_en = 0;
         B2_write_addr = 0;
-        W3_write_en   = 0;
+        W3_write_en = 0;
         W3_write_addr = 0;
-        B3_write_en   = 0;
+        B3_write_en = 0;
         B3_write_addr = 0;
-        W4_write_en   = 0;
+        W4_write_en = 0;
         W4_write_addr = 0;
-        B4_write_en   = 0;
+        B4_write_en = 0;
         B4_write_addr = 0;
-        W5_write_en   = 0;
+        W5_write_en = 0;
         W5_write_addr = 0;
-        B5_write_en   = 0;
+        B5_write_en = 0;
         B5_write_addr = 0;
-        W6_write_en   = 0;
+        W6_write_en = 0;
         W6_write_addr = 0;
-        B6_write_en   = 0;
+        B6_write_en = 0;
         B6_write_addr = 0;
-        WF_write_en   = 0;
+        WF_write_en = 0;
         WF_write_addr = 0;
-        BF_write_en   = 0;
+        BF_write_en = 0;
         BF_write_addr = 0;
         case (state)
             IDLE:
@@ -693,58 +687,58 @@ module cnn_dataflow #(
                         n_state = IDLE;
                     if (read_counter < T_W1) begin
                         W1_write_en[W1_ram_sel] = 1;
-                        W1_write_addr           = shared_w1_addr;
+                        W1_write_addr = shared_w1_addr;
                     end
                     else if (read_counter < T_W2) begin
                         W2_write_en[W2_ram_sel] = 1;
-                        W2_write_addr           = shared_w2_addr;
+                        W2_write_addr = shared_w2_addr;
                     end
                     else if (read_counter < T_W3) begin
                         W3_write_en[W3_ram_sel] = 1;
-                        W3_write_addr           = shared_w3_addr;
+                        W3_write_addr = shared_w3_addr;
                     end
                     else if (read_counter < T_W4) begin
                         W4_write_en[W4_ram_sel] = 1;
-                        W4_write_addr           = shared_w4_addr;
+                        W4_write_addr = shared_w4_addr;
                     end
                     else if (read_counter < T_W5) begin
                         W5_write_en[W5_ram_sel] = 1;
-                        W5_write_addr           = shared_w5_addr;
+                        W5_write_addr = shared_w5_addr;
                     end
                     else if (read_counter < T_W6) begin
                         W6_write_en[W6_ram_sel] = 1;
-                        W6_write_addr           = shared_w6_addr;
+                        W6_write_addr = shared_w6_addr;
                     end
                     else if (read_counter < T_WF) begin
-                        WF_write_en   = 1;
+                        WF_write_en = 1;
                         WF_write_addr = read_counter - T_W6;
                     end
                     else if (read_counter < T_B1) begin
                         B1_write_en[(read_counter - T_WF) % 4] = 1;
-                        B1_write_addr                          = (read_counter - T_WF) / 4;
+                        B1_write_addr = (read_counter - T_WF) / 4;
                     end
                     else if (read_counter < T_B2) begin
                         B2_write_en[(read_counter - T_B1) % 4] = 1;
-                        B2_write_addr                          = (read_counter - T_B1) / 4;
+                        B2_write_addr = (read_counter - T_B1) / 4;
                     end
                     else if (read_counter < T_B3) begin
                         B3_write_en[(read_counter - T_B2) % 2] = 1;
-                        B3_write_addr                          = (read_counter - T_B2) / 2;
+                        B3_write_addr = (read_counter - T_B2) / 2;
                     end
                     else if (read_counter < T_B4) begin
                         B4_write_en[(read_counter - T_B3) % 2] = 1;
-                        B4_write_addr                          = (read_counter - T_B3) / 2;
+                        B4_write_addr = (read_counter - T_B3) / 2;
                     end
                     else if (read_counter < T_B5) begin
-                        B5_write_en   = 1;
+                        B5_write_en = 1;
                         B5_write_addr = read_counter - T_B4;
                     end
                     else if (read_counter < T_B6) begin
                         B6_write_en[(read_counter - T_B5) % 2] = 1;
-                        B6_write_addr                          = (read_counter - T_B5) / 2;
+                        B6_write_addr = (read_counter - T_B5) / 2;
                     end
                     else if (read_counter < T_BF) begin
-                        BF_write_en   = 1;
+                        BF_write_en = 1;
                         BF_write_addr = read_counter - T_B6;
                     end
                 end
@@ -757,84 +751,81 @@ module cnn_dataflow #(
     /*-- Parameter Write Pipeline Registers --*/
     always @(posedge ACLK) begin
         if (!ARESETN) begin
-            wd_conv1   <= 0;
-            W1_wen_d   <= 0;
+            wd_conv1 <= 0;
+            W1_wen_d <= 0;
             W1_waddr_d <= 0;
-            B1_wen_d   <= 0;
+            B1_wen_d <= 0;
             B1_waddr_d <= 0;
-            wd_conv2   <= 0;
-            W2_wen_d   <= 0;
+            wd_conv2 <= 0;
+            W2_wen_d <= 0;
             W2_waddr_d <= 0;
-            B2_wen_d   <= 0;
+            B2_wen_d <= 0;
             B2_waddr_d <= 0;
-            wd_conv3   <= 0;
-            W3_wen_d   <= 0;
+            wd_conv3 <= 0;
+            W3_wen_d <= 0;
             W3_waddr_d <= 0;
-            B3_wen_d   <= 0;
+            B3_wen_d <= 0;
             B3_waddr_d <= 0;
-            wd_conv4   <= 0;
-            W4_wen_d   <= 0;
+            wd_conv4 <= 0;
+            W4_wen_d <= 0;
             W4_waddr_d <= 0;
-            B4_wen_d   <= 0;
+            B4_wen_d <= 0;
             B4_waddr_d <= 0;
-            wd_conv5   <= 0;
-            W5_wen_d   <= 0;
+            wd_conv5 <= 0;
+            W5_wen_d <= 0;
             W5_waddr_d <= 0;
-            B5_wen_d   <= 0;
+            B5_wen_d <= 0;
             B5_waddr_d <= 0;
-            wd_conv6   <= 0;
-            W6_wen_d   <= 0;
+            wd_conv6 <= 0;
+            W6_wen_d <= 0;
             W6_waddr_d <= 0;
-            B6_wen_d   <= 0;
+            B6_wen_d <= 0;
             B6_waddr_d <= 0;
-            wd_fc      <= 0;
-            WF_wen_d   <= 0;
+            wd_fc <= 0;
+            WF_wen_d <= 0;
             WF_waddr_d <= 0;
-            BF_wen_d   <= 0;
+            BF_wen_d <= 0;
             BF_waddr_d <= 0;
         end
         else begin
-            wd_conv1   <= S_AXIS_TDATA;
-            W1_wen_d   <= W1_write_en;
+            wd_conv1 <= S_AXIS_TDATA;
+            W1_wen_d <= W1_write_en;
             W1_waddr_d <= W1_write_addr;
-            B1_wen_d   <= B1_write_en;
+            B1_wen_d <= B1_write_en;
             B1_waddr_d <= B1_write_addr;
-            wd_conv2   <= S_AXIS_TDATA;
-            W2_wen_d   <= W2_write_en;
+            wd_conv2 <= S_AXIS_TDATA;
+            W2_wen_d <= W2_write_en;
             W2_waddr_d <= W2_write_addr;
-            B2_wen_d   <= B2_write_en;
+            B2_wen_d <= B2_write_en;
             B2_waddr_d <= B2_write_addr;
-            wd_conv3   <= S_AXIS_TDATA;
-            W3_wen_d   <= W3_write_en;
+            wd_conv3 <= S_AXIS_TDATA;
+            W3_wen_d <= W3_write_en;
             W3_waddr_d <= W3_write_addr;
-            B3_wen_d   <= B3_write_en;
+            B3_wen_d <= B3_write_en;
             B3_waddr_d <= B3_write_addr;
-            wd_conv4   <= S_AXIS_TDATA;
-            W4_wen_d   <= W4_write_en;
+            wd_conv4 <= S_AXIS_TDATA;
+            W4_wen_d <= W4_write_en;
             W4_waddr_d <= W4_write_addr;
-            B4_wen_d   <= B4_write_en;
+            B4_wen_d <= B4_write_en;
             B4_waddr_d <= B4_write_addr;
-            wd_conv5   <= S_AXIS_TDATA;
-            W5_wen_d   <= W5_write_en;
+            wd_conv5 <= S_AXIS_TDATA;
+            W5_wen_d <= W5_write_en;
             W5_waddr_d <= W5_write_addr;
-            B5_wen_d   <= B5_write_en;
+            B5_wen_d <= B5_write_en;
             B5_waddr_d <= B5_write_addr;
-            wd_conv6   <= S_AXIS_TDATA;
-            W6_wen_d   <= W6_write_en;
+            wd_conv6 <= S_AXIS_TDATA;
+            W6_wen_d <= W6_write_en;
             W6_waddr_d <= W6_write_addr;
-            B6_wen_d   <= B6_write_en;
+            B6_wen_d <= B6_write_en;
             B6_waddr_d <= B6_write_addr;
-            wd_fc      <= S_AXIS_TDATA;
-            WF_wen_d   <= WF_write_en;
+            wd_fc <= S_AXIS_TDATA;
+            WF_wen_d <= WF_write_en;
             WF_waddr_d <= WF_write_addr;
-            BF_wen_d   <= BF_write_en;
+            BF_wen_d <= BF_write_en;
             BF_waddr_d <= BF_write_addr;
         end
     end
 
-    // ---------------------------------------------------------------------------
-    // Inter-Stage Feature-Map Unpacking & Write Routing
-    // ---------------------------------------------------------------------------
     /*-- Conv1 RGB Input Channel Unpacking --*/
     assign conv1_A_data[0] = conv1_A_data_bus[15:0];
     assign conv1_A_data[1] = conv1_A_data_bus[31:16];
@@ -842,28 +833,32 @@ module cnn_dataflow #(
 
     /*-- Conv2 Input Feature-Map Unpacking --*/
     generate
-        for (g_conv2_A_data = 0; g_conv2_A_data < 32; g_conv2_A_data = g_conv2_A_data + 1) begin : CONV2_A_DATA_UNPACK
+        for (g_conv2_A_data = 0; g_conv2_A_data < 32;
+             g_conv2_A_data = g_conv2_A_data + 1) begin : CONV2_A_DATA_UNPACK
             assign conv2_A_data[g_conv2_A_data] = conv2_A_data_bus[g_conv2_A_data * 16 +: 16];
         end
     endgenerate
 
     /*-- Conv3 Input Feature-Map Unpacking --*/
     generate
-        for (g_conv3_A_data = 0; g_conv3_A_data < 32; g_conv3_A_data = g_conv3_A_data + 1) begin : CONV3_A_DATA_UNPACK
+        for (g_conv3_A_data = 0; g_conv3_A_data < 32;
+             g_conv3_A_data = g_conv3_A_data + 1) begin : CONV3_A_DATA_UNPACK
             assign conv3_A_data[g_conv3_A_data] = conv3_A_data_bus[g_conv3_A_data * 16 +: 16];
         end
     endgenerate
 
     /*-- Conv4 Input Feature-Map Unpacking --*/
     generate
-        for (g_conv4_A_data = 0; g_conv4_A_data < 64; g_conv4_A_data = g_conv4_A_data + 1) begin : CONV4_A_DATA_UNPACK
+        for (g_conv4_A_data = 0; g_conv4_A_data < 64;
+             g_conv4_A_data = g_conv4_A_data + 1) begin : CONV4_A_DATA_UNPACK
             assign conv4_A_data[g_conv4_A_data] = conv4_A_data_bus[g_conv4_A_data * 16 +: 16];
         end
     endgenerate
 
     /*-- Conv5 Input Feature-Map Unpacking --*/
     generate
-        for (g_conv5_A_data = 0; g_conv5_A_data < 64; g_conv5_A_data = g_conv5_A_data + 1) begin : CONV5_A_DATA_UNPACK
+        for (g_conv5_A_data = 0; g_conv5_A_data < 64;
+             g_conv5_A_data = g_conv5_A_data + 1) begin : CONV5_A_DATA_UNPACK
             assign conv5_A_data[g_conv5_A_data] = conv5_A_data_bus[g_conv5_A_data * 16 +: 16];
         end
     endgenerate
@@ -875,7 +870,8 @@ module cnn_dataflow #(
 
     /*-- Conv6 Input Feature-Map Unpacking --*/
     generate
-        for (g_conv6_A_data = 0; g_conv6_A_data < 64; g_conv6_A_data = g_conv6_A_data + 1) begin : CONV6_A_DATA_UNPACK
+        for (g_conv6_A_data = 0; g_conv6_A_data < 64;
+             g_conv6_A_data = g_conv6_A_data + 1) begin : CONV6_A_DATA_UNPACK
             assign conv6_A_data[g_conv6_A_data] = conv6_A_data_bus[g_conv6_A_data * 16 +: 16];
         end
     endgenerate
@@ -884,9 +880,7 @@ module cnn_dataflow #(
     // MODULE INSTANTIATIONS
     // ===========================================================================
 
-    // ---------------------------------------------------------------------------
-    // On-Chip Parameter Memories - Conv1
-    // ---------------------------------------------------------------------------
+    /*-- On-Chip Parameter Memories - Conv1 --*/
     // Conv1: 12 shallow weight banks grouped four per asynchronous distributed-
     // RAM module, avoiding three under-filled RAMB36s. The Conv1 core delays
     // the LUTRAM address to align these weights with its input BRAM pipeline.
@@ -908,7 +902,7 @@ module cnn_dataflow #(
                                       .read_data_out (conv1_B_packed_data[gw1])
                                   );
 
-            assign conv1_B_data[gw1 * 4]     = conv1_B_packed_data[gw1][15:0];
+            assign conv1_B_data[gw1 * 4] = conv1_B_packed_data[gw1][15:0];
             assign conv1_B_data[gw1 * 4 + 1] = conv1_B_packed_data[gw1][31:16];
             assign conv1_B_data[gw1 * 4 + 2] = conv1_B_packed_data[gw1][47:32];
             assign conv1_B_data[gw1 * 4 + 3] = conv1_B_packed_data[gw1][63:48];
@@ -930,9 +924,7 @@ module cnn_dataflow #(
         end
     endgenerate
 
-    // ---------------------------------------------------------------------------
-    // On-Chip Parameter Memories - Conv2
-    // ---------------------------------------------------------------------------
+    /*-- On-Chip Parameter Memories - Conv2 --*/
     // Conv2: 128 logical weight banks packed four per TDP BRAM36,
     // plus four LUTRAM bias banks.
     generate
@@ -956,7 +948,7 @@ module cnn_dataflow #(
                                         .read_data_out (conv2_B_packed_data[gw2])
                                     );
 
-            assign conv2_B_data[gw2]      = conv2_B_packed_data[gw2][15:0];
+            assign conv2_B_data[gw2] = conv2_B_packed_data[gw2][15:0];
             assign conv2_B_data[32 + gw2] = conv2_B_packed_data[gw2][31:16];
             assign conv2_B_data[64 + gw2] = conv2_B_packed_data[gw2][47:32];
             assign conv2_B_data[96 + gw2] = conv2_B_packed_data[gw2][63:48];
@@ -978,9 +970,7 @@ module cnn_dataflow #(
         end
     endgenerate
 
-    // ---------------------------------------------------------------------------
-    // On-Chip Parameter Memories - Conv3
-    // ---------------------------------------------------------------------------
+    /*-- On-Chip Parameter Memories - Conv3 --*/
     // Conv3 OU2: 64 logical 512x16 weight banks packed four per TDP BRAM36,
     // plus two 32-deep LUTRAM bias banks.
     generate
@@ -1004,7 +994,7 @@ module cnn_dataflow #(
                                         .read_data_out (conv3_B_packed_data[gw3])
                                     );
 
-            assign conv3_B_data[gw3]      = conv3_B_packed_data[gw3][15:0];
+            assign conv3_B_data[gw3] = conv3_B_packed_data[gw3][15:0];
             assign conv3_B_data[16 + gw3] = conv3_B_packed_data[gw3][31:16];
             assign conv3_B_data[32 + gw3] = conv3_B_packed_data[gw3][47:32];
             assign conv3_B_data[48 + gw3] = conv3_B_packed_data[gw3][63:48];
@@ -1026,9 +1016,7 @@ module cnn_dataflow #(
         end
     endgenerate
 
-    // ---------------------------------------------------------------------------
-    // On-Chip Parameter Memories - Conv4
-    // ---------------------------------------------------------------------------
+    /*-- On-Chip Parameter Memories - Conv4 --*/
     // Conv4 OU2: 128 logical 512x16 weight banks packed four per TDP BRAM36,
     // plus two 32-deep LUTRAM bias banks.
     generate
@@ -1052,7 +1040,7 @@ module cnn_dataflow #(
                                         .read_data_out (conv4_B_packed_data[gw4])
                                     );
 
-            assign conv4_B_data[gw4]      = conv4_B_packed_data[gw4][15:0];
+            assign conv4_B_data[gw4] = conv4_B_packed_data[gw4][15:0];
             assign conv4_B_data[32 + gw4] = conv4_B_packed_data[gw4][31:16];
             assign conv4_B_data[64 + gw4] = conv4_B_packed_data[gw4][47:32];
             assign conv4_B_data[96 + gw4] = conv4_B_packed_data[gw4][63:48];
@@ -1074,9 +1062,7 @@ module cnn_dataflow #(
         end
     endgenerate
 
-    // ---------------------------------------------------------------------------
-    // On-Chip Parameter Memories - Conv5
-    // ---------------------------------------------------------------------------
+    /*-- On-Chip Parameter Memories - Conv5 --*/
     // Conv5 OU1: 64 logical 2048x16 weight banks packed eight per TDP
     // UltraRAM (eight URAM total), plus one 128x16 LUTRAM bias bank.
     generate
@@ -1098,7 +1084,8 @@ module cnn_dataflow #(
                                     );
 
             for (glw5 = 0; glw5 < 8; glw5 = glw5 + 1) begin : UNPACK
-                assign conv5_B_data[guw5 * 8 + glw5] = conv5_B_uram_packed_data[guw5][glw5 * 16 +: 16];
+                assign conv5_B_data[guw5 * 8 + glw5] =
+                       conv5_B_uram_packed_data[guw5][glw5 * 16 +: 16];
             end
         end
     endgenerate
@@ -1116,9 +1103,7 @@ module cnn_dataflow #(
                       .read_data_out (conv5_C_data)
                   );
 
-    // ---------------------------------------------------------------------------
-    // On-Chip Parameter Memories - Conv6
-    // ---------------------------------------------------------------------------
+    /*-- On-Chip Parameter Memories - Conv6 --*/
     // Conv6: 128 logical 2,048x16 weight banks packed eight per TDP
     // UltraRAM (16 URAM total), plus two 64x16 LUTRAM bias banks.
     generate
@@ -1140,7 +1125,8 @@ module cnn_dataflow #(
                                     );
 
             for (glw6 = 0; glw6 < 8; glw6 = glw6 + 1) begin : UNPACK
-                assign conv6_B_data[guw6 * 8 + glw6] = conv6_B_uram_packed_data[guw6][glw6 * 16 +: 16];
+                assign conv6_B_data[guw6 * 8 + glw6] =
+                       conv6_B_uram_packed_data[guw6][glw6 * 16 +: 16];
             end
         end
 
@@ -1160,9 +1146,7 @@ module cnn_dataflow #(
         end
     endgenerate
 
-    // ---------------------------------------------------------------------------
-    // On-Chip Parameter Memories - Fully Connected
-    // ---------------------------------------------------------------------------
+    /*-- On-Chip Parameter Memories - Fully Connected --*/
     // FC weights use 1,280 of the 2,048 entries in one 16-bit BRAM36.
     // The ten biases remain in a small asynchronous LUTRAM.
     memory_RAM #(
@@ -1193,24 +1177,22 @@ module cnn_dataflow #(
                       .read_data_out (fc_C_data)
                   );
 
-    // ---------------------------------------------------------------------------
-    // Input Stage: AXI-Stream Image Receiver & RGB Buffer
-    // ---------------------------------------------------------------------------
+    /*-- Input Stage: AXI-Stream Image Receiver & RGB Buffer --*/
     // Receiver -> three-channel input ping-pong buffers.
     axi_image_receiver rx (
-                           .clk           (ACLK),
-                           .rst_n         (ARESETN),
-                           .s_axis_tready (rx_tready),
-                           .s_axis_tdata  (S_AXIS_TDATA),
-                           .s_axis_tvalid (rx_tvalid_gated),
-                           .buffer_ready  (rx_buffer_ready),
-                           .write_en_a0   (rx_we0),
-                           .write_en_a1   (rx_we1),
-                           .write_en_a2   (rx_we2),
-                           .write_addr    (rx_waddr),
-                           .write_data    (rx_wdata),
-                           .frame_done    (rx_frame_done)
-                       );
+                              .clk           (ACLK),
+                              .rst_n         (ARESETN),
+                              .s_axis_tready (rx_tready),
+                              .s_axis_tdata  (S_AXIS_TDATA),
+                              .s_axis_tvalid (rx_tvalid_gated),
+                              .buffer_ready  (rx_buffer_ready),
+                              .write_en_a0   (rx_we0),
+                              .write_en_a1   (rx_we1),
+                              .write_en_a2   (rx_we2),
+                              .write_addr    (rx_waddr),
+                              .write_data    (rx_wdata),
+                              .frame_done    (rx_frame_done)
+                          );
 
     // Three physical 2Kx16 TDP BRAMs: one for each RGB channel. Address bit
     // 10 selects the ping/pong frame while bits 9:0 select the image pixel.
@@ -1233,9 +1215,7 @@ module cnn_dataflow #(
                                         .consumer_ready         (conv1_can_read)
                                     );
 
-    // ---------------------------------------------------------------------------
-    // Stage 1: Conv1 + ReLU & Feature-Map Buffer
-    // ---------------------------------------------------------------------------
+    /*-- Stage 1: Conv1 + ReLU & Feature-Map Buffer --*/
     conv1_relu_unrolled_ping_pong #(
                                       .OC_DIM         (32),
                                       .OUT_UNROLL     (4),
@@ -1331,9 +1311,7 @@ module cnn_dataflow #(
                                                .consumer_ready           (conv2_can_read)
                                            );
 
-    // ---------------------------------------------------------------------------
-    // Stage 2: Conv2 + ReLU & Feature-Map Buffer
-    // ---------------------------------------------------------------------------
+    /*-- Stage 2: Conv2 + ReLU & Feature-Map Buffer --*/
     conv2_relu_unrolled_ping_pong #(
                                       .IC_DIM         (32),
                                       .OC_DIM         (32),
@@ -1569,9 +1547,7 @@ module cnn_dataflow #(
                                   .consumer_ready           (mp1_can_read)
                               );
 
-    // ---------------------------------------------------------------------------
-    // Stage 3: MaxPool1 & Feature-Map Buffer
-    // ---------------------------------------------------------------------------
+    /*-- Stage 3: MaxPool1 & Feature-Map Buffer --*/
     max_pool_param_ping_pong #(
                                  .C_DIM          (32),
                                  .IN_H           (32),
@@ -1621,9 +1597,7 @@ module cnn_dataflow #(
                                                .consumer_ready           (conv3_can_read)
                                            );
 
-    // ---------------------------------------------------------------------------
-    // Stage 4: Conv3 + ReLU & Feature-Map Buffer
-    // ---------------------------------------------------------------------------
+    /*-- Stage 4: Conv3 + ReLU & Feature-Map Buffer --*/
     conv3_relu_unrolled_ping_pong #(
                                       .IC_DIM         (32),
                                       .OC_DIM         (64),
@@ -1794,9 +1768,7 @@ module cnn_dataflow #(
                                            .consumer_ready           (conv4_can_read)
                                        );
 
-    // ---------------------------------------------------------------------------
-    // Stage 5: Conv4 + ReLU & Feature-Map Buffer
-    // ---------------------------------------------------------------------------
+    /*-- Stage 5: Conv4 + ReLU & Feature-Map Buffer --*/
     conv4_relu_unrolled_ping_pong #(
                                       .IC_DIM         (64),
                                       .OC_DIM         (64),
@@ -2058,9 +2030,7 @@ module cnn_dataflow #(
                              .consumer_ready           (mp2_can_read)
                          );
 
-    // ---------------------------------------------------------------------------
-    // Stage 6: MaxPool2 & Feature-Map Buffer
-    // ---------------------------------------------------------------------------
+    /*-- Stage 6: MaxPool2 & Feature-Map Buffer --*/
     max_pool_param_ping_pong #(
                                  .C_DIM          (64),
                                  .IN_H           (16),
@@ -2103,9 +2073,7 @@ module cnn_dataflow #(
                                .consumer_ready          (conv5_can_read)
                            );
 
-    // ---------------------------------------------------------------------------
-    // Stage 7: Conv5 + ReLU & Feature-Map Buffer
-    // ---------------------------------------------------------------------------
+    /*-- Stage 7: Conv5 + ReLU & Feature-Map Buffer --*/
     conv5_relu_unrolled_ping_pong #(
                                       .IC_DIM         (64),
                                       .OC_DIM         (128),
@@ -2296,9 +2264,7 @@ module cnn_dataflow #(
                                .consumer_ready          (conv6_can_read)
                            );
 
-    // ---------------------------------------------------------------------------
-    // Stage 8: Conv6 + ReLU & Feature-Map Buffer
-    // ---------------------------------------------------------------------------
+    /*-- Stage 8: Conv6 + ReLU & Feature-Map Buffer --*/
     conv6_relu_unrolled_ping_pong #(
                                       .IC_DIM         (128),
                                       .OC_DIM         (128),
@@ -2560,9 +2526,7 @@ module cnn_dataflow #(
                              .consumer_ready           (gap_can_read)
                          );
 
-    // ---------------------------------------------------------------------------
-    // Stage 9: Global Average Pool & Feature-Map Buffer
-    // ---------------------------------------------------------------------------
+    /*-- Stage 9: Global Average Pool & Feature-Map Buffer --*/
     avg_pool_ping_pong #(
                            .C_DIM          (128),
                            .IN_H           (8),
@@ -2605,9 +2569,7 @@ module cnn_dataflow #(
                          .consumer_ready      (fc_can_read)
                      );
 
-    // ---------------------------------------------------------------------------
-    // Stage 10: Fully Connected + Argmax & Result Buffer
-    // ---------------------------------------------------------------------------
+    /*-- Stage 10: Fully Connected + Argmax & Result Buffer --*/
     fully_connected_ping_pong #(
                                   .IN_F           (128),
                                   .OUT_F          (10),
@@ -2656,9 +2618,7 @@ module cnn_dataflow #(
                          .consumer_ready      (tx_can_read)
                      );
 
-    // ---------------------------------------------------------------------------
-    // Output Stage: AXI-Stream Result Transmitter
-    // ---------------------------------------------------------------------------
+    /*-- Output Stage: AXI-Stream Result Transmitter --*/
     axi_transmitter #(
                         .NUM_OUTPUT_WORDS (1),
                         .NUM_IMAGES       (NUM_IMAGES),
