@@ -66,9 +66,10 @@ rtl/             VNN RTL implementation
   interfaces/    AXI-stream image input and result output
   util/          Shared counter and RTL utilities
 hls/             Same-network HLS baseline and Vitis project flow
-tb/rtl/          RTL layer and system testbenches
-tb/hls/          HLS C simulation testbench
-tb/data/         Parameter tensors and simulation-vector locations
+tb/              Testbenches and related data
+  rtl/           RTL layer and system testbenches
+  hls/           HLS C simulation testbench
+  data/          Parameter tensors and simulation-vector locations
 model/           Model definition, checkpoint, dataset, exporter, and CPU/CUDA baselines
 pynq/            FPGA board inference applications
 ```
