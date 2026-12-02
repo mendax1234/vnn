@@ -1,3 +1,4 @@
+import argparse
 from pathlib import Path
 import time
 
@@ -5,12 +6,13 @@ import numpy as np
 from pynq import Overlay, allocate
 
 
-# Copy the overlay, parameters, and dataset to the KV260 at these paths.
+# Default paths on the KV260; override with command-line arguments.
 OVERLAY_PATH = "/home/ubuntu/hdl/cnn_dataflow.xsa"
 PARAM_BIN = "/home/ubuntu/weights_q6_10.bin"
 CIFAR_BIN = "/home/ubuntu/test_batch.bin"
 
-# Start with one image. Increase this only after a single-image test passes.
+# Match cnn_dataflow.NUM_IMAGES in the Vivado build.
+# Testing one image requires an overlay built with NUM_IMAGES=1.
 NUM_IMAGES = 1
 
 IMG_PIXELS = 3 * 32 * 32
@@ -46,31 +48,64 @@ def find_ip(overlay: Overlay, preferred_name: str, type_fragment: str):
     return getattr(overlay, matches[0])
 
 
+def print_results(predictions, labels, elapsed_ms):
+    num_images = labels.size
+    correct = int(np.sum(predictions == labels))
+    print(f"\nTop-1 accuracy: {correct}/{num_images} = {100.0 * correct / num_images:.2f}%")
+    print(f"Total time:     {elapsed_ms:.1f} ms")
+    print(f"Per image:      {elapsed_ms / num_images * 1000:.1f} us")
+    print(f"Throughput:     {num_images * 1000 / elapsed_ms:.1f} images/s")
+    print(f"\n{'Class':<12}  {'Correct':>7}  {'Total':>7}  {'Accuracy':>8}")
+    print("-" * 42)
+    for class_id, name in enumerate(CLASS_NAMES):
+        mask = labels == class_id
+        total = int(mask.sum())
+        hits = int((predictions[mask] == class_id).sum())
+        accuracy = f"{100.0 * hits / total:.2f}%" if total else "N/A"
+        print(f"{name:<12}  {hits:>7}  {total:>7}  {accuracy:>8}")
+    invalid = int(np.sum((predictions < 0) | (predictions >= len(CLASS_NAMES))))
+    if invalid:
+        print(f"\nWARNING: {invalid} predictions out of range 0-9")
+    print(f"First 10 predictions: {predictions[:10].tolist()}")
+    print(f"First 10 labels:      {labels[:10].tolist()}")
+
+
 def main() -> None:
-    for path in (OVERLAY_PATH, PARAM_BIN, CIFAR_BIN):
+    parser = argparse.ArgumentParser(description="Run the streaming RTL CNN overlay")
+    parser.add_argument("--num-images", type=int, default=NUM_IMAGES,
+                        help="Must match NUM_IMAGES compiled into the RTL overlay")
+    parser.add_argument("--overlay", default=OVERLAY_PATH)
+    parser.add_argument("--params", default=PARAM_BIN)
+    parser.add_argument("--dataset", default=CIFAR_BIN)
+    args = parser.parse_args()
+    if not 1 <= args.num_images <= 10000:
+        parser.error("--num-images must be between 1 and 10000")
+    num_images = args.num_images
+    for path in (args.overlay, args.params, args.dataset):
         if not Path(path).is_file():
             raise FileNotFoundError(path)
 
-    overlay = Overlay(OVERLAY_PATH)
+    print(f"Loading overlay: {args.overlay}", flush=True)
+    overlay = Overlay(args.overlay)
     dma = find_ip(overlay, "axi_dma_0", "axi_dma")
-    cnn = find_ip(overlay, "cnn_v2_accelerator_0", "cnn_v2_accelerator")
 
-    params = np.fromfile(PARAM_BIN, dtype="<i2")
+    print(f"Loading {NUM_PARAM_WORDS:,} V2 parameter words from {args.params}", flush=True)
+    params = np.fromfile(args.params, dtype="<i2")
     if params.size != NUM_PARAM_WORDS:
         raise RuntimeError(
             f"V2 parameter count mismatch: got {params.size}, "
             f"expected {NUM_PARAM_WORDS}"
         )
 
-    raw = np.fromfile(CIFAR_BIN, dtype=np.uint8, count=NUM_IMAGES * 3073)
-    if raw.size != NUM_IMAGES * 3073:
+    raw = np.fromfile(args.dataset, dtype=np.uint8, count=num_images * 3073)
+    if raw.size != num_images * 3073:
         raise RuntimeError(
             f"CIFAR file contains only {raw.size // 3073} complete requested records"
         )
-    raw = raw.reshape(NUM_IMAGES, 3073)
+    raw = raw.reshape(num_images, 3073)
 
     labels = raw[:, 0].astype(np.int32)
-    pixels = raw[:, 1:].reshape(NUM_IMAGES, 3, 32, 32).astype(np.float32)
+    pixels = raw[:, 1:].reshape(num_images, 3, 32, 32).astype(np.float32)
     pixels /= 255.0
     pixels = (pixels - MEAN[None, :, None, None]) / STD[None, :, None, None]
     image_words = float_to_q6_10_int16(pixels).reshape(-1)
@@ -81,21 +116,22 @@ def main() -> None:
     out_buf = None
     try:
         in_buf = allocate(shape=full_input.shape, dtype=np.int16)
-        out_buf = allocate(shape=(NUM_IMAGES,), dtype=np.int16)
+        out_buf = allocate(shape=(num_images,), dtype=np.int16)
         in_buf[:] = full_input
         out_buf[:] = 0
         in_buf.flush()
         out_buf.flush()
 
-        cnn.register_map.num_images = NUM_IMAGES
-
-        print(f"Running CNN V2 on {NUM_IMAGES} image(s)")
-        print(f"Input: {full_input.size} words; output: {NUM_IMAGES} words")
+        print(f"Prepared {full_input.size:,} input words and {num_images:,} predictions")
+        print(f"DMA payloads: MM2S={in_buf.nbytes:,} bytes, "
+              f"S2MM={out_buf.nbytes:,} bytes (16-bit prediction words)")
+        print("IMPORTANT: --num-images must match the cnn_dataflow NUM_IMAGES "
+              "parameter compiled into this overlay.", flush=True)
         start_ns = time.perf_counter_ns()
 
-        # Arm the output path before the accelerator can produce a result.
+        # Start the receive DMA before sending input.
         dma.recvchannel.transfer(out_buf)
-        cnn.register_map.CTRL.AP_START = 1
+        # Input starts cnn_dataflow; there is no AXI-Lite start register.
         dma.sendchannel.transfer(in_buf)
 
         dma.sendchannel.wait()
@@ -110,17 +146,7 @@ def main() -> None:
         if out_buf is not None:
             out_buf.freebuffer()
 
-    correct = int(np.sum(predictions == labels))
-    print(f"Accuracy: {correct}/{NUM_IMAGES} = {100.0 * correct / NUM_IMAGES:.2f}%")
-    print(f"Elapsed: {elapsed_ms:.1f} ms ({elapsed_ms / NUM_IMAGES:.1f} ms/image)")
-    for index, (prediction, label) in enumerate(zip(predictions, labels)):
-        predicted_name = (
-            CLASS_NAMES[prediction] if 0 <= prediction < len(CLASS_NAMES) else "INVALID"
-        )
-        print(
-            f"{index}: prediction={prediction} ({predicted_name}), "
-            f"label={label} ({CLASS_NAMES[label]})"
-        )
+    print_results(predictions, labels, elapsed_ms)
 
 
 if __name__ == "__main__":
