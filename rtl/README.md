@@ -149,11 +149,11 @@ The convolution layer is implemented using a pipelined multiply-accumulate (MAC)
 > intermediate memory usage. ReLU is applied before writing the convolution
 > results to memory, avoiding a separate intermediate buffer between the two operations.
 
-# Memory Configuration
+## Memory Configuration
 
 VNN stores model parameters and intermediate feature maps on chip using distributed RAM (LUTRAM), block RAM (BRAM), and UltraRAM (URAM). Activations, weights, and biases use 16-bit Q6.10 values; the final output is a 16-bit integer class index. The tables below describe the logical memory organization. Vivado implementation reports provide the physical BRAM and URAM usage.
 
-## Channel unrolling
+### Channel unrolling
 
 Input-channel unrolling processes $U_{C_{in}}$ input channels in parallel. Output-channel unrolling provides $U_{C_{out}}$ output lanes, each with its own weights and bias. All output lanes share the same input activations. Channel folding reuses these hardware lanes for successive groups of channels.
 
@@ -168,7 +168,7 @@ $N$ and $M$ denote the total input and output channel counts. During active comp
 | Conv5 | 64 $\rightarrow$ 128 | 64 | 1 | 1 | 128 |
 | Conv6 | 128 $\rightarrow$ 128 | 64 | 2 | 2 | 64 |
 
-## Packed Memory
+### Packed Memory
 
 A convolutional layer with $N$ input channels and $M$ output channels has $NM$ kernels. Each kernel contains $K_hK_w$ weights, so the layer stores $NMK_hK_w$ weights in total.
 
@@ -205,7 +205,7 @@ The following examples show how packing changes the bank count and logical depth
 
 The tables below show how VNN stores feature maps, weights, and biases, and which memories use packing.
 
-### Feature-map buffers
+#### Feature-map buffers
 
 Adjacent stages exchange feature maps through two buffers, ping and pong. One layer writes its results while the next layer reads the previous image's data. The stages exchange buffer roles when each feature map is ready and the preceding one has been consumed. All six convolutional layers apply ReLU before storing their results.
 
@@ -225,7 +225,7 @@ The table lists storage for one image's feature map. Each boundary reserves twic
 | Global AvgPool $\rightarrow$ FC | 128 values | LUTRAM | One 128 × 16-bit vector store |
 | FC/argmax $\rightarrow$ AXI-Stream transmitter | One class index | LUTRAM | One 2 × 16-bit store; one entry used |
 
-### Weight and bias memories
+#### Weight and bias memories
 
 Each convolutional layer and the FC layer have separate memories for weights and biases. The controller loads all 288,298 parameter words (576,596 bytes) before inference and reuses them across input images until reset. These memories do not use ping-pong buffering. Parameters arrive in the order Conv1-Conv6 weights, FC weights, Conv1-Conv6 biases, then FC biases.
 
